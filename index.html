@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>GC Mark-and-Sweep — Simulador</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Simulador de Garbage Collection &mdash; Mark-and-Sweep</h1>
+    <p class="subtitle">PBL Compiladores &mdash; Gabriel Fontes Lima</p>
+  </header>
+
+  <section class="toolbar">
+    <div class="toolbar-group">
+      <button id="btn-alloc">+ Alocar</button>
+      <button id="btn-link">&rarr; Conectar</button>
+      <button id="btn-unlink">&times; Desconectar</button>
+      <button id="btn-toggle-root">&#9733; Marcar Root</button>
+    </div>
+    <div class="toolbar-group">
+      <button id="btn-step">&#9654; Pr&oacute;ximo passo</button>
+      <button id="btn-auto">&#9199; Auto-run</button>
+      <button id="btn-reset">&#8634; Reset</button>
+    </div>
+    <div class="toolbar-group">
+      <span class="label">Cen&aacute;rios:</span>
+      <button data-scenario="cadeia">Cadeia</button>
+      <button data-scenario="ciclo">Ciclo isolado</button>
+      <button data-scenario="ilha">Ilha</button>
+      <button data-scenario="diamante">Diamante</button>
+    </div>
+  </section>
+
+  <main>
+    <section class="heap-view">
+      <svg id="heap-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"></svg>
+      <p id="hint" class="hint">Clique em &quot;Cadeia&quot; pra carregar um cen&aacute;rio.</p>
+    </section>
+    <aside class="log-panel">
+      <h2>Log de execu&ccedil;&atilde;o</h2>
+      <ol id="log"></ol>
+    </aside>
+  </main>
+
+  <script src="js/engine.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/scenarios.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
