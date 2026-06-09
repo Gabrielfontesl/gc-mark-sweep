@@ -1,7 +1,7 @@
 # Simulador de Garbage Collection — Mark-and-Sweep
 
 **PBL Compiladores — Tema #5**
-Autor: Gabriel Fontes Lima
+Autores: Gabriel Fontes Lima, Eduardo Collar Veith
 
 Simulador interativo do algoritmo Mark-and-Sweep com visualização SVG animada. Permite alocar objetos no heap, criar referências entre eles, marcar raízes (roots) e executar o GC passo-a-passo ou em modo automático.
 

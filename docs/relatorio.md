@@ -1,13 +1,13 @@
 ---
 title: "Relatório Técnico — Simulador Mark-and-Sweep (GC)"
-author: "Gabriel Fontes Lima"
+author: "Gabriel Fontes Lima, Eduardo Collar Veith"
 date: "Junho de 2026"
 ---
 
 # Relatório Técnico — Simulador Mark-and-Sweep (GC)
 
 **Avaliação Prática PBL — Compiladores**
-**Aluno:** Gabriel Fontes Lima
+**Alunos:** Gabriel Fontes Lima, Eduardo Collar Veith
 **Tema escolhido:** Opção #5 — Simulador Mark-and-Sweep (Garbage Collection)
 **Data:** Junho de 2026
 
