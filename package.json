@@ -1,0 +1,20 @@
+{
+  "name": "gc-mark-sweep",
+  "version": "1.0.0",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "marked": "^18.0.5",
+    "puppeteer": "^25.1.0"
+  }
+}

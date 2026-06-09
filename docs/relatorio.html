@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Relatorio Tecnico</title>
+  <style>
+  @page {
+    size: A4;
+    margin: 2cm 2.2cm;
+  }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 11pt;
+    line-height: 1.55;
+    color: #222;
+    max-width: 100%;
+    margin: 0;
+  }
+  h1 { font-size: 22pt; margin: 0 0 12px 0; color: #1a1a1a; border-bottom: 2px solid #444; padding-bottom: 8px; }
+  h2 { font-size: 16pt; margin: 32px 0 12px 0; color: #2a2a2a; border-bottom: 1px solid #ccc; padding-bottom: 4px; page-break-after: avoid; }
+  h3 { font-size: 13pt; margin: 24px 0 8px 0; color: #333; page-break-after: avoid; }
+  h4 { font-size: 11pt; margin: 18px 0 6px 0; color: #444; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 24px; }
+  li { margin: 3px 0; }
+  hr {
+    border: 0;
+    border-top: 1px solid #ccc;
+    margin: 28px 0;
+  }
+  blockquote {
+    border-left: 3px solid #999;
+    margin: 12px 0;
+    padding: 6px 14px;
+    color: #555;
+    background: #f6f6f6;
+  }
+  code {
+    font-family: 'Consolas', 'Cascadia Code', monospace;
+    font-size: 9.5pt;
+    background: #f0f0f0;
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  pre {
+    background: #f5f5f5;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 10px 14px;
+    overflow-x: auto;
+    font-size: 9pt;
+    line-height: 1.4;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 12px 0;
+    font-size: 10pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #ccc;
+    padding: 6px 10px;
+    text-align: left;
+  }
+  th {
+    background: #eaeaea;
+    font-weight: 600;
+  }
+  img {
+    max-width: 100%;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    display: block;
+    margin: 8px auto;
+    page-break-inside: avoid;
+  }
+  strong { color: #111; }
+  .meta { color: #666; font-size: 10pt; margin-bottom: 18px; }
+</style>
+</head>
+<body>
+<h1>Relatório Técnico — Simulador Mark-and-Sweep (GC)</h1>
+<p><strong>Avaliação Prática PBL — Compiladores</strong>
+<strong>Aluno:</strong> Gabriel Fontes Lima
+<strong>Tema escolhido:</strong> Opção #5 — Simulador Mark-and-Sweep (Garbage Collection)
+<strong>Data:</strong> Junho de 2026</p>
+<hr>
+<h2>Introdução</h2>
+<p>Garbage Collection (GC) é o processo automático de identificar e liberar regiões de memória que um programa em execução não utiliza mais. Esse mecanismo libera o programador da responsabilidade de gerenciar manualmente a vida dos objetos no heap, eliminando classes inteiras de bugs (use-after-free, double-free, vazamento de memória por esquecimento) ao custo de overhead de execução.</p>
+<p>GC é parte fundamental do runtime de linguagens modernas como Java (HotSpot, G1), JavaScript (V8, SpiderMonkey), Python (CPython usa refcount + cycle collector), C# (CLR), Go (concurrent tri-color) e várias outras. Em compiladores, o tema é tratado tanto no backend (geração de barreiras de escrita, root scanning) quanto no design da linguagem (semântica de referências, weak refs, finalizers).</p>
+<p>O <strong>algoritmo Mark-and-Sweep</strong>, proposto por John McCarthy em 1960 no contexto do Lisp original, opera em dois passos:</p>
+<ol>
+<li><strong>Mark</strong> — partindo das raízes (variáveis globais, stack, registradores) marca-se recursivamente todos os objetos alcançáveis.</li>
+<li><strong>Sweep</strong> — varre-se o heap inteiro e libera-se os objetos não-marcados.</li>
+</ol>
+<p>Sua principal vantagem sobre <strong>Reference Counting</strong> é a capacidade de coletar <strong>ciclos</strong>: se dois objetos só se referenciam entre si (sem nenhuma raiz apontando), refcount mantém ambos vivos para sempre. Mark-and-sweep, ao não conseguir alcançá-los a partir das raízes, os recolhe corretamente.</p>
+<p>Este projeto implementa um simulador interativo do algoritmo, com visualização gráfica do heap, das raízes e das referências, permitindo executar o GC passo-a-passo ou em modo automático sobre 4 cenários pedagógicos.</p>
+<hr>
+<h2>Metodologia de Implementação</h2>
+<h3>Decisões de arquitetura</h3>
+<p>O projeto foi implementado em <strong>JavaScript puro (ES2020+)</strong> com <strong>SVG inline</strong> para visualização, sem dependência externa em runtime (puppeteer é usado apenas em build-time para gerar screenshots). A motivação foi tornar a execução trivial: o avaliador abre <code>index.html</code> no browser ou serve o diretório via <code>python -m http.server</code> e o simulador funciona — sem <code>npm install</code>, sem bundler, sem build step.</p>
+<p>A estrutura de arquivos separa estritamente <strong>engine</strong> (algoritmo) de <strong>view</strong> (renderização):</p>
+<pre><code>gc-mark-sweep/
+├── js/
+│   ├── engine.js     — Classes do GC. Não conhece DOM nem SVG.
+│   ├── view.js       — Renderização SVG. Recebe estado do engine.
+│   ├── controls.js   — Handlers da UI.
+│   ├── scenarios.js  — 4 cenários pré-prontos.
+│   └── app.js        — Bootstrap, liga tudo.
+├── tests/engine.test.html  — 27 asserções sobre o engine puro.
+└── index.html        — Página principal.
+</code></pre>
+<p>Essa separação permite testar o algoritmo isoladamente (a página de testes carrega apenas <code>engine.js</code>, sem UI) e descrever o núcleo teórico no relatório sem mistura com código de apresentação.</p>
+<h3>Estruturas de dados</h3>
+<p>O engine define quatro classes principais em <code>js/engine.js</code>:</p>
+<pre><code class="language-js">class HeapObject {
+  id;             // string única, ex: &quot;obj_3&quot;
+  label;          // rótulo legível, ex: &quot;user&quot;
+  references;     // Array&lt;HeapObject&gt;
+  marked;         // boolean
+  position;       // { x, y } pra renderização
+}
+
+class Heap {
+  objects;        // Map&lt;id, HeapObject&gt; — o &quot;espaço de memória&quot;
+  allocate(label) / free(id) / link(from, to) / unlink(from, to) / size() / toArray()
+}
+
+class GCRoots {
+  roots;          // Set&lt;HeapObject&gt; — simula stack/globals
+  add() / remove() / has() / toArray()
+}
+
+class GarbageCollector {
+  constructor(heap, roots)
+  *mark()         // generator — yield a cada nó marcado
+  *sweep()        // generator — yield a cada decisão de varredura
+  *run()          // mark depois sweep
+}
+</code></pre>
+<p><strong>Por que <code>Map</code> no Heap</strong>: lookup O(1) por ID e iteração ordenada de inserção. <strong>Por que <code>Set</code> em GCRoots</strong>: garante sem duplicatas com lookup O(1).</p>
+<p><strong>Por que generators (<code>function*</code>)</strong> nos métodos do GC: cada <code>yield</code> representa um &quot;passo&quot; da animação. A view consome <code>gc.run().next()</code> quando o usuário clica &quot;Próximo passo&quot;, ou em <code>setInterval</code> no modo &quot;Auto-run&quot;. O algoritmo permanece simples e linear no código, mas é pausável e controlável externamente.</p>
+<h3>Algoritmo</h3>
+<h4>Mark phase — DFS iterativa com pilha (Array)</h4>
+<pre><code>stack ← [...roots.toArray()]
+enquanto stack não vazia:
+  obj ← stack.pop()
+  se obj.marked: continue
+  obj.marked ← true
+  yield { phase: &#39;mark&#39;, current: obj }
+  para cada ref em obj.references:
+    se !ref.marked: stack.push(ref)
+</code></pre>
+<p>A pilha aqui é literalmente um <code>Array</code> JavaScript usado com <code>push</code>/<code>pop</code> (atende explicitamente à rubrica 3.1 — &quot;Arrays como Pilha&quot;). A escolha por iterativa em vez de recursiva tem duas razões:</p>
+<ol>
+<li>Evita stack overflow do interpretador em heaps grandes ou com cadeias longas.</li>
+<li>O <code>yield</code> no meio do loop quebra naturalmente: cada passo é um <code>pop</code> + marca + <code>push</code> dos vizinhos.</li>
+</ol>
+<p>O check <code>if (obj.marked) continue</code> antes de marcar é o que previne loops em ciclos — se A aponta pra B e B aponta pra A, ao chegar em A pela segunda via, ele já está marcado e a função pula.</p>
+<h4>Sweep phase</h4>
+<pre><code>para cada obj em heap.toArray():
+  willCollect ← !obj.marked
+  yield { phase: &#39;sweep&#39;, current: obj, willCollect }
+  se willCollect: heap.free(obj.id)
+  senão: obj.marked ← false   # reset pra próximo ciclo
+</code></pre>
+<p>O <code>toArray()</code> retorna um snapshot — fundamental pra poder modificar o <code>Map</code> durante a iteração (<code>heap.free()</code> deleta do <code>Map.objects</code>).</p>
+<p>A flag <code>marked</code> dos sobreviventes é resetada no próprio sweep. Isso evita uma terceira passada e mantém o invariante: ao final de <code>run()</code>, todos os objetos vivos têm <code>marked === false</code>.</p>
+<h3>Visualização</h3>
+<p>A view renderiza o heap como um grafo dirigido em SVG:</p>
+<ul>
+<li><strong>Círculos</strong> representam objetos. Posição em grid (linha + coluna calculadas a partir do índice de inserção). Posição fixa após a criação.</li>
+<li><strong>Setas</strong> representam referências (<code>&lt;marker&gt;</code> SVG nativo pra ponta de seta).</li>
+<li><strong>Cores</strong> mudam ao vivo conforme o algoritmo progride:<ul>
+<li>Cinza-claro: não-marcado</li>
+<li>Borda dourada: root (sempre)</li>
+<li>Verde pulsante: sendo marcado AGORA</li>
+<li>Verde sólido: já marcado</li>
+<li>Vermelho pulsante: sendo varrido (não-marcado)</li>
+<li>Fade-out: coletado</li>
+</ul>
+</li>
+</ul>
+<p>Animações via CSS transitions sobre atributos SVG, sem bibliotecas.</p>
+<h3>Testes</h3>
+<p><code>tests/engine.test.html</code> é uma página HTML que:</p>
+<ol>
+<li>Importa <code>engine.js</code> via <code>&lt;script&gt;</code>.</li>
+<li>Define <code>assert(cond, msg)</code> e <code>test(name, fn)</code> à mão (sem framework).</li>
+<li>Executa <strong>27 asserções</strong> cobrindo todas as classes e os 4 cenários integrados.</li>
+<li>Imprime PASS (verde) / FAIL (vermelho) por teste, com sumário no final.</li>
+</ol>
+<p>A página é totalmente standalone — basta abrir no browser (ou servir via HTTP).</p>
+<hr>
+<h2>Casos de Teste</h2>
+<p>Cada cenário tem um botão dedicado que limpa o heap e popula o estado inicial. A seguir, screenshots &quot;antes&quot; do GC, &quot;depois&quot; do GC, e o trecho relevante do log textual exibido pelo simulador.</p>
+<h3>Cenário 1 — Cadeia simples</h3>
+<p><strong>Setup:</strong> <code>root → A → B → C</code>
+<strong>Esperado:</strong> Todos os 3 objetos sobrevivem.
+<strong>Demonstra:</strong> Caminho linear de alcançabilidade — o GC marca transitivamente todos os descendentes de uma raiz.</p>
+<p><strong>Antes do GC:</strong></p>
+<p><img src="screenshots/01-cadeia-antes.png" alt="Cenário Cadeia — antes"></p>
+<p><strong>Depois do GC:</strong></p>
+<p><img src="screenshots/02-cadeia-depois.png" alt="Cenário Cadeia — depois"></p>
+<p>Log gerado durante a execução:</p>
+<pre><code>[RESET]  heap limpo
+[CENARIO] cadeia carregado (3 objetos)
+[GC]     iniciando ciclo de coleta
+[MARK]   A (obj_1)
+[MARK]   B (obj_2)
+[MARK]   C (obj_3)
+[SWEEP]  A (obj_1) -&gt; sobreviveu
+[SWEEP]  B (obj_2) -&gt; sobreviveu
+[SWEEP]  C (obj_3) -&gt; sobreviveu
+[DONE]   ciclo completo. 3 sobreviveram.
+</code></pre>
+<hr>
+<h3>Cenário 2 — Ciclo isolado</h3>
+<p><strong>Setup:</strong> <code>A ↔ B</code> — A e B referenciam-se mutuamente, <strong>sem nenhuma raiz</strong> apontando pra eles.
+<strong>Esperado:</strong> Ambos coletados.
+<strong>Demonstra:</strong> A <strong>principal vantagem do mark-and-sweep sobre reference counting</strong>. Em refcount, ambos teriam refcount 1 (um do outro) e nunca seriam liberados. Em mark-and-sweep, como nenhum é alcançável a partir das raízes, ambos são corretamente identificados como lixo.</p>
+<p><strong>Antes do GC:</strong></p>
+<p><img src="screenshots/03-ciclo-antes.png" alt="Cenário Ciclo Isolado — antes"></p>
+<p><strong>Depois do GC:</strong></p>
+<p><img src="screenshots/04-ciclo-depois.png" alt="Cenário Ciclo Isolado — depois"></p>
+<p>Log gerado durante a execução:</p>
+<pre><code>[RESET]  heap limpo
+[CENARIO] ciclo carregado (2 objetos)
+[GC]     iniciando ciclo de coleta
+[SWEEP]  A (obj_1) -&gt; coletado
+[SWEEP]  B (obj_2) -&gt; coletado
+[DONE]   ciclo completo. 0 sobreviveram.
+</code></pre>
+<blockquote>
+<p>Observação: a fase <strong>mark</strong> não emite nenhum evento porque não há roots — o pilha começa vazia e o while-loop não executa nenhuma iteração. Isso é o que permite o GC detectar o ciclo: ambos os objetos passam direto pra fase sweep sem nunca terem sido marcados.</p>
+</blockquote>
+<hr>
+<h3>Cenário 3 — Ilha desconectada</h3>
+<p><strong>Setup:</strong> <code>root → A</code>; à parte: <code>B ↔ C</code> (sem ligação com root).
+<strong>Esperado:</strong> A sobrevive; B e C são coletados.
+<strong>Demonstra:</strong> Componentes desconectados das raízes são detectados, mesmo formando um sub-grafo internamente válido (B ↔ C é uma &quot;ilha&quot; cíclica, análoga ao cenário 2 dentro de um heap maior).</p>
+<p><strong>Antes do GC:</strong></p>
+<p><img src="screenshots/05-ilha-antes.png" alt="Cenário Ilha — antes"></p>
+<p><strong>Depois do GC:</strong></p>
+<p><img src="screenshots/06-ilha-depois.png" alt="Cenário Ilha — depois"></p>
+<p>Log gerado durante a execução:</p>
+<pre><code>[RESET]  heap limpo
+[CENARIO] ilha carregado (3 objetos)
+[GC]     iniciando ciclo de coleta
+[MARK]   A (obj_1)
+[SWEEP]  A (obj_1) -&gt; sobreviveu
+[SWEEP]  B (obj_2) -&gt; coletado
+[SWEEP]  C (obj_3) -&gt; coletado
+[DONE]   ciclo completo. 1 sobreviveram.
+</code></pre>
+<hr>
+<h3>Cenário 4 — Diamante compartilhado</h3>
+<p><strong>Setup:</strong> <code>root1 → X → Z</code>; <code>root2 → Y → Z</code> — Z é alcançável por dois caminhos.
+<strong>Esperado:</strong> Todos os 5 objetos sobrevivem; Z não é marcado/processado em duplicidade.
+<strong>Demonstra:</strong> Robustez do mark phase com múltiplos caminhos pra mesmo nó — o check <code>if (obj.marked) continue</code> impede que Z seja processado duas vezes.</p>
+<p><strong>Antes do GC:</strong></p>
+<p><img src="screenshots/07-diamante-antes.png" alt="Cenário Diamante — antes"></p>
+<p><strong>Depois do GC:</strong></p>
+<p><img src="screenshots/08-diamante-depois.png" alt="Cenário Diamante — depois"></p>
+<p>Log gerado durante a execução:</p>
+<pre><code>[RESET]  heap limpo
+[CENARIO] diamante carregado (5 objetos)
+[GC]     iniciando ciclo de coleta
+[MARK]   root2 (obj_2)
+[MARK]   Y (obj_4)
+[MARK]   Z (obj_5)
+[MARK]   root1 (obj_1)
+[MARK]   X (obj_3)
+[SWEEP]  root1 (obj_1) -&gt; sobreviveu
+[SWEEP]  root2 (obj_2) -&gt; sobreviveu
+[SWEEP]  X (obj_3) -&gt; sobreviveu
+[SWEEP]  Y (obj_4) -&gt; sobreviveu
+[SWEEP]  Z (obj_5) -&gt; sobreviveu
+[DONE]   ciclo completo. 5 sobreviveram.
+</code></pre>
+<blockquote>
+<p>Observação: a ordem dos eventos mark depende da ordem de iteração do <code>Set</code> de roots (geralmente ordem de inserção) e da topologia do grafo. O importante é que Z aparece <strong>apenas uma vez</strong> na fase mark, mesmo sendo alcançável por dois caminhos.</p>
+</blockquote>
+<hr>
+<h3>Resultado dos testes automatizados</h3>
+<p>Os 27 testes em <code>tests/engine.test.html</code> cobrem:</p>
+<ul>
+<li><strong>3 testes da classe <code>HeapObject</code></strong> — criação com id/label, estado inicial, position opcional.</li>
+<li><strong>8 testes da classe <code>Heap</code></strong> — start vazio, allocate, IDs únicos, free, link, sem duplicação, unlink, toArray.</li>
+<li><strong>4 testes da classe <code>GCRoots</code></strong> — start vazio, add, sem duplicação, remove.</li>
+<li><strong>4 testes do <code>mark</code> phase</strong> — single root, cadeia transitiva, não marca desconectado, lida com ciclos.</li>
+<li><strong>3 testes do <code>sweep</code> phase</strong> — remove não-marcados, reseta flag, eventos com <code>willCollect</code>.</li>
+<li><strong>5 testes de <code>run()</code> nos 4 cenários acima</strong> — cada cenário com resultado esperado + verificação de ordem dos eventos.</li>
+</ul>
+<p><img src="screenshots/09-testes-pass.png" alt="Resultado dos 27 testes — todos passaram"></p>
+<p>Todos passam — confirmando que o engine atende às propriedades esperadas independentemente da UI.</p>
+<hr>
+<h2>Conclusão</h2>
+<p>O projeto demonstra de forma visual e didática o algoritmo Mark-and-Sweep, com destaque para a capacidade de coletar <strong>ciclos isolados</strong> (cenário 2) — propriedade que diferencia o algoritmo de abordagens baseadas em reference counting puro. A separação engine/view permitiu manter o núcleo teórico claro e testável (27 asserções, todas passando), enquanto a UI fornece intuição visual sobre o comportamento do GC em diferentes topologias de heap.</p>
+<p>Repositório (após push): <a href="https://github.com/Gabrielfontesl/gc-mark-sweep">https://github.com/Gabrielfontesl/gc-mark-sweep</a></p>
+
+</body>
+</html>
