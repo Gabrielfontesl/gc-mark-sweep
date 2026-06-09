@@ -158,7 +158,7 @@ Animações via CSS transitions sobre atributos SVG. Sem libs.
 
 ### 6.2. Posicionamento
 
-Cada nó recebe `position {x, y}` na criação, em grid simples (linha + coluna calculadas a partir do índice). Usuário pode arrastar (drag handler nativo) pra reorganizar. Sem simulação física.
+Cada nó recebe `position {x, y}` na criação, em grid simples (linha + coluna calculadas a partir do índice). Sem drag, sem simulação física — posições fixas. Os 4 cenários têm no máximo 5–6 nós cada, então o grid sempre fica legível.
 
 ### 6.3. Log textual
 
@@ -236,7 +236,6 @@ Headers exatos exigidos:
 | Risco                                          | Mitigação                                                    |
 |------------------------------------------------|--------------------------------------------------------------|
 | Animação SVG não funcionar em browser antigo   | Suporte só Chrome/Firefox/Edge recentes (documentado no README) |
-| Drag-and-drop dos nós complicar testes         | Drag é opcional/cosmético; cenários funcionam sem mover nós  |
 | Layout grid feio pra muitos nós                | Cenários pré-prontos limitam a no máx 5–6 nós cada           |
 | `pandoc` não disponível na máquina             | Fallback: gerar PDF via "Imprimir → Salvar como PDF" do browser sobre o README renderizado |
 
