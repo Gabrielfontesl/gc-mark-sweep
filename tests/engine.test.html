@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Engine Tests — GC Mark-and-Sweep</title>
+  <style>
+    body { font-family: ui-monospace, Consolas, monospace; background: #1e1e1e; color: #eee; padding: 16px; }
+    h1 { margin-top: 0; }
+    .pass { color: #4ec9b0; }
+    .fail { color: #f48771; font-weight: bold; }
+    .summary { margin-top: 16px; padding: 8px 12px; background: #2d2d2d; border-radius: 4px; }
+    .test-name { color: #9cdcfe; }
+  </style>
+</head>
+<body>
+  <h1>Engine Tests — GC Mark-and-Sweep</h1>
+  <div id="results"></div>
+  <div id="summary" class="summary"></div>
+
+  <script>
+    const results = document.getElementById('results');
+    const summary = document.getElementById('summary');
+    let passed = 0, failed = 0;
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'assertion failed');
+    }
+
+    function test(name, fn) {
+      const line = document.createElement('div');
+      try {
+        fn();
+        line.innerHTML = `<span class="pass">[PASS]</span> <span class="test-name">${name}</span>`;
+        passed++;
+      } catch (e) {
+        line.innerHTML = `<span class="fail">[FAIL]</span> <span class="test-name">${name}</span> &mdash; ${e.message}`;
+        failed++;
+      }
+      results.appendChild(line);
+    }
+
+    function done() {
+      summary.textContent = `${passed} passou, ${failed} falhou (${passed + failed} total)`;
+      summary.style.color = failed === 0 ? '#4ec9b0' : '#f48771';
+    }
+  </script>
+
+  <script src="../js/engine.js"></script>
+  <script>
+  window.addEventListener('load', () => {
+    const { HeapObject } = window.GC;
+
+    test('HeapObject: cria com id e label', () => {
+      const o = new HeapObject('obj_1', 'user');
+      assert(o.id === 'obj_1', `id esperado obj_1, recebido ${o.id}`);
+      assert(o.label === 'user', `label esperado user, recebido ${o.label}`);
+    });
+
+    test('HeapObject: comeca com marked=false e references vazias', () => {
+      const o = new HeapObject('obj_2', 'foo');
+      assert(o.marked === false, 'marked deveria comecar false');
+      assert(Array.isArray(o.references), 'references deveria ser array');
+      assert(o.references.length === 0, 'references deveria comecar vazia');
+    });
+
+    test('HeapObject: aceita position opcional', () => {
+      const o = new HeapObject('obj_3', 'bar', { x: 100, y: 50 });
+      assert(o.position.x === 100, 'position.x errado');
+      assert(o.position.y === 50, 'position.y errado');
+    });
+
+    const { Heap } = window.GC;
+
+    test('Heap: comeca vazio', () => {
+      const h = new Heap();
+      assert(h.size() === 0, `size inicial deveria ser 0, foi ${h.size()}`);
+    });
+
+    test('Heap: allocate cria e retorna HeapObject', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      assert(a instanceof HeapObject, 'allocate deveria retornar HeapObject');
+      assert(a.label === 'A', 'label errado');
+      assert(h.size() === 1, 'size deveria ser 1 apos 1 allocate');
+    });
+
+    test('Heap: IDs sao unicos e sequenciais', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      assert(a.id !== b.id, 'IDs devem ser distintos');
+      assert(a.id === 'obj_1', `primeiro ID deveria ser obj_1, foi ${a.id}`);
+      assert(b.id === 'obj_2', `segundo ID deveria ser obj_2, foi ${b.id}`);
+    });
+
+    test('Heap: free remove objeto', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      h.free(a.id);
+      assert(h.size() === 0, 'size deveria ser 0 apos free');
+    });
+
+    test('Heap: link adiciona referencia', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      h.link(a.id, b.id);
+      assert(a.references.length === 1, 'A deveria ter 1 referencia');
+      assert(a.references[0] === b, 'A.references[0] deveria ser B');
+    });
+
+    test('Heap: link nao duplica referencia', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      h.link(a.id, b.id);
+      h.link(a.id, b.id);
+      assert(a.references.length === 1, 'referencia duplicada');
+    });
+
+    test('Heap: unlink remove referencia especifica', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      const c = h.allocate('C');
+      h.link(a.id, b.id);
+      h.link(a.id, c.id);
+      h.unlink(a.id, b.id);
+      assert(a.references.length === 1, 'deveria sobrar 1 referencia');
+      assert(a.references[0] === c, 'referencia restante deveria ser C');
+    });
+
+    test('Heap: toArray retorna todos os objetos', () => {
+      const h = new Heap();
+      h.allocate('A');
+      h.allocate('B');
+      const arr = h.toArray();
+      assert(Array.isArray(arr), 'toArray deveria retornar array');
+      assert(arr.length === 2, 'array deveria ter 2 elementos');
+    });
+
+    const { GCRoots } = window.GC;
+
+    test('GCRoots: comeca vazio', () => {
+      const r = new GCRoots();
+      assert(r.toArray().length === 0, 'roots deveria comecar vazio');
+    });
+
+    test('GCRoots: add insere objeto', () => {
+      const r = new GCRoots();
+      const o = new HeapObject('obj_x', 'X');
+      r.add(o);
+      assert(r.has(o), 'has deveria retornar true');
+      assert(r.toArray().length === 1, 'tamanho deveria ser 1');
+    });
+
+    test('GCRoots: add nao duplica', () => {
+      const r = new GCRoots();
+      const o = new HeapObject('obj_x', 'X');
+      r.add(o);
+      r.add(o);
+      assert(r.toArray().length === 1, 'nao deveria duplicar');
+    });
+
+    test('GCRoots: remove tira objeto', () => {
+      const r = new GCRoots();
+      const o = new HeapObject('obj_x', 'X');
+      r.add(o);
+      r.remove(o);
+      assert(!r.has(o), 'has deveria ser false apos remove');
+    });
+
+    const { GarbageCollector } = window.GC;
+
+    test('GC.mark: yield 1 evento por root', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      const events = [...gc.mark()];
+      assert(events.length === 1, `esperava 1 evento, recebeu ${events.length}`);
+      assert(events[0].phase === 'mark', 'phase deveria ser mark');
+      assert(events[0].current === a, 'current deveria ser A');
+      assert(a.marked === true, 'A deveria estar marcado apos mark');
+    });
+
+    test('GC.mark: marca cadeia transitiva', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      const c = h.allocate('C');
+      h.link(a.id, b.id);
+      h.link(b.id, c.id);
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      [...gc.mark()];
+      assert(a.marked && b.marked && c.marked, 'todos deveriam estar marcados');
+    });
+
+    test('GC.mark: nao marca objeto desconectado', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      [...gc.mark()];
+      assert(a.marked === true, 'A deveria estar marcado');
+      assert(b.marked === false, 'B nao deveria estar marcado');
+    });
+
+    test('GC.mark: lida com ciclos sem loop infinito', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      h.link(a.id, b.id);
+      h.link(b.id, a.id);
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      const events = [...gc.mark()];
+      assert(events.length === 2, `esperava 2 eventos (A e B), recebeu ${events.length}`);
+    });
+
+    test('GC.sweep: remove nao-marcados', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      a.marked = true;
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      [...gc.sweep()];
+      assert(h.size() === 1, `esperava 1 sobrevivente, tem ${h.size()}`);
+      assert(h.objects.has('obj_1'), 'A deveria sobreviver');
+      assert(!h.objects.has('obj_2'), 'B deveria ter sido coletado');
+    });
+
+    test('GC.sweep: reseta flag marked dos sobreviventes', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      a.marked = true;
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      [...gc.sweep()];
+      assert(a.marked === false, 'marked deveria ser resetada apos sweep');
+    });
+
+    test('GC.sweep: yield evento por objeto com willCollect correto', () => {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      a.marked = true;
+      const r = new GCRoots();
+      r.add(a);
+      const gc = new GarbageCollector(h, r);
+      const events = [...gc.sweep()];
+      assert(events.length === 2, `esperava 2 eventos, recebeu ${events.length}`);
+      const aEvent = events.find(e => e.current.label === 'A');
+      const bEvent = events.find(e => e.current.label === 'B');
+      assert(aEvent.willCollect === false, 'A nao deveria ser coletado');
+      assert(bEvent.willCollect === true, 'B deveria ser coletado');
+    });
+
+    function setupScenarioCadeia() {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      const c = h.allocate('C');
+      h.link(a.id, b.id);
+      h.link(b.id, c.id);
+      const r = new GCRoots();
+      r.add(a);
+      return { h, r };
+    }
+
+    function setupScenarioCicloIsolado() {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      h.link(a.id, b.id);
+      h.link(b.id, a.id);
+      const r = new GCRoots();
+      return { h, r };
+    }
+
+    function setupScenarioIlha() {
+      const h = new Heap();
+      const a = h.allocate('A');
+      const b = h.allocate('B');
+      const c = h.allocate('C');
+      h.link(b.id, c.id);
+      h.link(c.id, b.id);
+      const r = new GCRoots();
+      r.add(a);
+      return { h, r };
+    }
+
+    function setupScenarioDiamante() {
+      const h = new Heap();
+      const root1 = h.allocate('root1');
+      const root2 = h.allocate('root2');
+      const x = h.allocate('X');
+      const y = h.allocate('Y');
+      const z = h.allocate('Z');
+      h.link(root1.id, x.id);
+      h.link(root2.id, y.id);
+      h.link(x.id, z.id);
+      h.link(y.id, z.id);
+      const r = new GCRoots();
+      r.add(root1);
+      r.add(root2);
+      return { h, r };
+    }
+
+    test('GC.run: cenario cadeia - tudo sobrevive', () => {
+      const { h, r } = setupScenarioCadeia();
+      const gc = new GarbageCollector(h, r);
+      [...gc.run()];
+      assert(h.size() === 3, `esperava 3 sobreviventes, tem ${h.size()}`);
+    });
+
+    test('GC.run: cenario ciclo isolado - tudo coletado', () => {
+      const { h, r } = setupScenarioCicloIsolado();
+      const gc = new GarbageCollector(h, r);
+      [...gc.run()];
+      assert(h.size() === 0, `esperava heap vazio, tem ${h.size()}`);
+    });
+
+    test('GC.run: cenario ilha - so A sobrevive', () => {
+      const { h, r } = setupScenarioIlha();
+      const gc = new GarbageCollector(h, r);
+      [...gc.run()];
+      assert(h.size() === 1, `esperava 1 sobrevivente, tem ${h.size()}`);
+      const sobreviventes = h.toArray().map(o => o.label);
+      assert(sobreviventes[0] === 'A', `esperava A, foi ${sobreviventes[0]}`);
+    });
+
+    test('GC.run: cenario diamante - Z compartilhado sobrevive', () => {
+      const { h, r } = setupScenarioDiamante();
+      const gc = new GarbageCollector(h, r);
+      [...gc.run()];
+      assert(h.size() === 5, `esperava 5 sobreviventes, tem ${h.size()}`);
+    });
+
+    test('GC.run: emite eventos de mark seguidos de sweep', () => {
+      const { h, r } = setupScenarioCadeia();
+      const gc = new GarbageCollector(h, r);
+      const events = [...gc.run()];
+      const marks = events.filter(e => e.phase === 'mark');
+      const sweeps = events.filter(e => e.phase === 'sweep');
+      assert(marks.length === 3, `esperava 3 marks, recebeu ${marks.length}`);
+      assert(sweeps.length === 3, `esperava 3 sweeps, recebeu ${sweeps.length}`);
+      const firstSweepIdx = events.findIndex(e => e.phase === 'sweep');
+      assert(firstSweepIdx === 3, 'sweep deveria comecar apos todos os marks');
+    });
+
+    done();
+  });
+  </script>
+</body>
+</html>
